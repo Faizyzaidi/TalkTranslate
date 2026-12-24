@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkTranslate - Real-Time Speech-to-Speech Translation Platform</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'float': 'float 5s ease-in-out infinite',
+                        'float-delayed': 'float 6s ease-in-out 2s infinite',
+                        'pulse-glow': 'pulseGlow 2.5s ease-in-out infinite',
+                        'wave-equalizer': 'waveEqualizer 0.8s ease-in-out infinite alternate',
+                        'spin-slow': 'spin 12s linear infinite',
+                        'fade-in-up': 'fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'mic-ring': 'micRing 1.2s cubic-bezier(0, 0.2, 0.8, 1) infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
+                            '50%': { transform: 'translateY(-12px) rotate(2deg)' },
+                        },
+                        pulseGlow: {
+                            '0%, 100%': { opacity: '0.3', transform: 'scale(1)' },
+                            '50%': { opacity: '0.7', transform: 'scale(1.08)' }
+                        },
+                        waveEqualizer: {
+                            '0%': { height: '15%' },
+                            '100%': { height: '100%' }
+                        },
+                        fadeInUp: {
+                            '0%': { opacity: '0', transform: 'translateY(24px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' }
+                        },
+                        micRing: {
+                            '0%': { transform: 'scale(1)', opacity: '0.8' },
+                            '100%': { transform: 'scale(1.6)', opacity: '0' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.4s ease, color 0.4s ease;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05);
+        }
+        .dark .glass-card {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-shimmer-effect {
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-shimmer-effect::after {
+            content: '';
+            position: absolute;
+            top: 0; right: 0; bottom: 0; left: 0;
+            background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 100%);
+            transform: translateX(-100%);
+            transition: transform 0.6s ease;
+        }
+        .btn-shimmer-effect:hover::after {
+            transform: translateX(100%);
+        }
+
+        .page-container {
+            transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .page-hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(20px) scale(0.98);
+            position: absolute;
+            width: 100%;
+            top: 0; left: 0;
+            visibility: hidden;
+        }
+        .page-visible {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(0) scale(1);
+            position: relative;
+            visibility: visible;
+        }
+
+        .msg-typing-entrance {
+            animation: msgPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes msgPop {
+            0% { opacity: 0; transform: translateY(12px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.4); border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col relative selection:bg-sky-500 selection:text-white">
+
+    <canvas id="ambientCanvas" class="fixed inset-0 pointer-events-none z-0 opacity-40 dark:opacity-30"></canvas>
+
+    <!-- HEADER / NAVIGATION BAR -->
+    <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 glass-card">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between relative z-10">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="switchPage(1)">
+                <div class="relative">
+                    <div class="absolute -inset-1 rounded-xl bg-gradient-to-r from-sky-500 to-purple-600 opacity-40 group-hover:opacity-100 blur transition duration-300"></div>
+                    <div class="relative w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform duration-300">
+                        <i data-lucide="languages" class="w-5 h-5 text-sky-400 group-hover:rotate-12 transition-transform duration-300"></i>
+                    </div>
+                </div>
+                <div class="flex flex-col">
+                    <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-slate-900 via-slate-800 to-slate-600 dark:from-white dark:via-slate-200 dark:to-slate-400 bg-clip-text text-transparent">
+                        TalkTranslate
+                    </span>
+                    <span class="text-[10px] font-semibold text-sky-500 dark:text-sky-400 -mt-1 tracking-wider uppercase flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping"></span> Real-time AI Speech
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="hidden md:flex items-center bg-slate-200/70 dark:bg-slate-900/90 p-1 rounded-xl border border-slate-300/60 dark:border-slate-800 text-xs font-semibold relative">
+                    <button id="navBtnPage1" onclick="switchPage(1)" class="relative z-10 px-4 py-1.5 rounded-lg transition-all duration-300 text-sky-600 dark:text-sky-400 font-bold">
+                        1. Welcome
+                    </button>
+                    <button id="navBtnPage2" onclick="switchPage(2)" class="relative z-10 px-4 py-1.5 rounded-lg transition-all duration-300 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+                        2. About & Setup
+                    </button>
+                    <div id="navPillHighlight" class="absolute top-1 bottom-1 left-1 w-[88px] bg-white dark:bg-slate-800 rounded-lg shadow-sm transition-all duration-300 ease-out z-0"></div>
+                </div>
+
+                <!-- DIRECT START HERE / QUICK CONNECT BUTTON IN NAVBAR -->
+                <button onclick="openQuickConnectModal()" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs shadow-md shadow-sky-500/20 hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-2 btn-shimmer-effect">
+                    <i data-lucide="zap" class="w-3.5 h-3.5 fill-current"></i>
+                    <span>Start Here</span>
+                </button>
+
+                <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-200/80 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-800 text-xs font-semibold transition-all duration-300">
+                    <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                    <span id="statusText" class="text-slate-600 dark:text-slate-400">Disconnected</span>
+                </div>
+
+                <button onclick="toggleLogsDrawer()" class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-xs font-medium transition-all group">
+                    <i data-lucide="terminal" class="w-4 h-4 text-sky-500 group-hover:rotate-12 transition-transform"></i>
+                    <span class="hidden md:inline">Logs</span>
+                    <span id="logCountBadge" class="px-1.5 py-0.2 text-[10px] bg-sky-500/20 text-sky-600 dark:text-sky-400 rounded-full font-bold">0</span>
+                </button>
+
+                <button onclick="toggleTheme()" class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-300 transition-all hover:rotate-45" title="Toggle Light/Dark Theme">
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                    <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col justify-center relative z-10">
+
+        <!-- PAGE 1: WELCOME HERO LANDING PAGE -->
+        <section id="page1" class="page-container page-visible space-y-12 py-4 my-auto">
+            
+            <div class="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[550px] h-[320px] sm:h-[550px] bg-gradient-to-tr from-sky-500/20 via-indigo-500/15 to-purple-500/20 rounded-full blur-3xl -z-10 pointer-events-none animate-pulse-glow"></div>
+
+            <div class="text-center space-y-6 max-w-3xl mx-auto relative">
+                
+                <div class="hidden lg:block pointer-events-none">
+                    <div class="absolute -top-6 -left-12 px-3.5 py-2 rounded-2xl glass-card border border-sky-500/30 text-sky-500 font-bold text-xs flex items-center gap-2 shadow-lg animate-float">
+                        <span class="text-base">🇬🇧</span> Speech-to-Speech Engine
+                    </div>
+                    <div class="absolute top-28 -right-16 px-3.5 py-2 rounded-2xl glass-card border border-indigo-500/30 text-indigo-500 font-bold text-xs flex items-center gap-2 shadow-lg animate-float-delayed">
+                        <span class="text-base">🇮🇳</span> Hindi Neural Audio
+                    </div>
+                    <div class="absolute -bottom-10 -left-16 px-3.5 py-2 rounded-2xl glass-card border border-purple-500/30 text-purple-500 font-bold text-xs flex items-center gap-2 shadow-lg animate-float">
+                        <span class="text-base">⚡</span> WebSocket Low Latency
+                    </div>
+                </div>
+
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-600 dark:text-sky-400 text-xs font-bold tracking-wide animate-float">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-sky-500 animate-spin-slow"></i>
+                    <span>Real-Time Speech-to-Speech Translation Platform</span>
+                </div>
+
+                <h1 class="text-4xl sm:text-6xl md:text-7xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
+                    Welcome to <br class="hidden sm:block">
+                    <span class="bg-gradient-to-r from-sky-400 via-indigo-500 to-purple-500 bg-clip-text text-transparent drop-shadow-sm">
+                        TalkTranslate
+                    </span>
+                </h1>
+
+                <p class="text-xl sm:text-2xl font-bold text-slate-700 dark:text-slate-200">
+                    Two people. Two languages. One conversation.
+                </p>
+
+                <p class="text-slate-600 dark:text-slate-400 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+                    Join a shared room, select your language, and TalkTranslate turns your spoken voice into your partner's language in real time using neural AI pipelines and WebSocket streams.
+                </p>
+
+                <div class="pt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+                    <button onclick="openQuickConnectModal()" class="w-full sm:w-auto px-9 py-4 rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-600 to-purple-600 text-white font-bold text-base tracking-wide shadow-xl shadow-sky-500/25 hover:shadow-2xl hover:shadow-sky-500/40 hover:scale-105 active:scale-95 transition-all duration-300 flex items-center justify-center gap-3 btn-shimmer-effect group">
+                        <span>Start Here (Quick Connect)</span>
+                        <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center group-hover:translate-x-1.5 transition-transform">
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </div>
+                    </button>
+                    
+                    <button onclick="switchPage(2)" class="w-full sm:w-auto px-7 py-4 rounded-2xl border border-slate-300 dark:border-slate-800 hover:bg-slate-200/50 dark:hover:bg-slate-900/80 text-slate-700 dark:text-slate-300 font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 hover:scale-105">
+                        <i data-lucide="compass" class="w-4 h-4 text-sky-500"></i>
+                        Explore Architecture Details
+                    </button>
+                </div>
+            </div>
+
+            <!-- Features Grid -->
+            <div id="feature-section" class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-8">
+                <div class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-6 space-y-4 hover:border-sky-500/50 hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl group">
+                    <div class="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-transform">
+                        <i data-lucide="mic" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900 dark:text-white">Push-to-Talk Interface</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Intuitive "Hold to Speak" controls with dynamic speech visualizers and instant WebSocket audio chunking.
+                    </p>
+                </div>
+
+                <div class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-6 space-y-4 hover:border-indigo-500/50 hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl group">
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center group-hover:scale-110 group-hover:-rotate-6 transition-transform">
+                        <i data-lucide="cpu" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900 dark:text-white">End-to-End Neural Pipeline</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Whisper Speech-to-Text (STT) + Neural Translation (NMT) + Neural Speech Synthesis (TTS) streaming chain.
+                    </p>
+                </div>
+
+                <div class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-6 space-y-4 hover:border-purple-500/50 hover:-translate-y-1.5 transition-all duration-300 hover:shadow-xl group">
+                    <div class="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-500 flex items-center justify-center group-hover:scale-110 group-hover:rotate-6 transition-transform">
+                        <i data-lucide="wifi" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="font-bold text-lg text-slate-900 dark:text-white">Bi-Directional Streaming</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Low-latency WebSocket room orchestration for synchronized transcript feeds and cross-language audio playback.
+                    </p>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- PAGE 2: ABOUT TALKTRANSLATE & WORKSPACE SETUP -->
+        <section id="page2" class="page-container page-hidden space-y-8 py-4">
+
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                <button onclick="switchPage(1)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-200/60 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-all hover:-translate-x-1">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span>Back to Welcome</span>
+                </button>
+
+                <div class="flex items-center gap-3">
+                    <div class="hidden sm:flex flex-col items-end">
+                        <span class="text-xs font-bold text-slate-800 dark:text-slate-200" id="stepIndicatorTitle">About & Setup</span>
+                        <span class="text-[10px] text-slate-400">Step 2 of 2</span>
+                    </div>
+                    <div class="w-24 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div id="stepProgressBar" class="w-full h-full bg-gradient-to-r from-sky-500 to-indigo-600 rounded-full transition-all duration-500"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABOUT TALKTRANSLATE PROJECT ARCHITECTURE SHOWCASE CARD -->
+            <div id="aboutShowcaseCard" class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-6 sm:p-8 space-y-8 hover:shadow-2xl transition-all duration-300 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800/80 pb-6">
+                    <div class="flex items-center gap-4">
+                        <div class="relative group shrink-0">
+                            <div class="absolute -inset-1 rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-500 to-purple-500 opacity-75 group-hover:opacity-100 blur transition duration-300"></div>
+                            <div class="relative w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center font-black shadow-md">
+                                <i data-lucide="network" class="w-7 h-7 text-sky-400"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                About TalkTranslate Platform
+                            </h2>
+                            <p class="text-xs text-sky-600 dark:text-sky-400 font-bold mt-1 flex items-center gap-1.5">
+                                <i data-lucide="layers" class="w-4 h-4"></i> Real-Time Speech-to-Speech Architecture & ML Tech Stack
+                            </p>
+                        </div>
+                    </div>
+
+                    <button onclick="openQuickConnectModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white text-xs font-bold hover:scale-105 transition-transform flex items-center gap-2 shadow-md">
+                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                        <span>Start Connection Now</span>
+                    </button>
+                </div>
+
+                <!-- Project Overview -->
+                <div class="bg-slate-100/60 dark:bg-slate-900/60 rounded-2xl p-5 border border-slate-200/60 dark:border-slate-800/80 space-y-2">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-sky-500"></i> Project Overview
+                    </h3>
+                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        TalkTranslate is an open-source, real-time speech-to-speech translation platform designed to eliminate language barriers in live conversations. By combining low-latency WebSocket streaming with state-of-the-art Neural Speech Recognition (STT), Machine Translation (NMT), and Neural Audio Synthesis (TTS), TalkTranslate enables fluid bilingual dialogue across desktop and mobile devices.
+                    </p>
+                </div>
+
+                <!-- Interactive Pipeline Diagram -->
+                <div class="space-y-4">
+                    <h3 class="font-extrabold text-xs text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+                        <i data-lucide="workflow" class="w-4 h-4 text-indigo-500"></i> End-to-End Speech Pipeline Architecture
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 relative">
+                        <!-- Step 1 -->
+                        <div class="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2 relative group hover:border-sky-500/50 transition-colors">
+                            <div class="flex items-center justify-between text-sky-500 font-bold text-xs">
+                                <span class="flex items-center gap-1.5"><i data-lucide="mic" class="w-4 h-4"></i> 1. VAD & Audio</span>
+                                <span class="px-2 py-0.5 rounded bg-sky-500/10 text-[10px]">48kHz PCM</span>
+                            </div>
+                            <h4 class="font-bold text-xs text-slate-800 dark:text-slate-200">Audio Capture & Chunking</h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                Web Audio API captures push-to-talk audio buffers with automated Voice Activity Detection (VAD).
+                            </p>
+                        </div>
+
+                        <!-- Step 2 -->
+                        <div class="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2 relative group hover:border-indigo-500/50 transition-colors">
+                            <div class="flex items-center justify-between text-indigo-500 font-bold text-xs">
+                                <span class="flex items-center gap-1.5"><i data-lucide="ear" class="w-4 h-4"></i> 2. Whisper STT</span>
+                                <span class="px-2 py-0.5 rounded bg-indigo-500/10 text-[10px]">Acoustic ML</span>
+                            </div>
+                            <h4 class="font-bold text-xs text-slate-800 dark:text-slate-200">Speech-to-Text Transcription</h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                Transcribes incoming audio streams into source-language text transcripts with automatic punctuation.
+                            </p>
+                        </div>
+
+                        <!-- Step 3 -->
+                        <div class="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2 relative group hover:border-purple-500/50 transition-colors">
+                            <div class="flex items-center justify-between text-purple-500 font-bold text-xs">
+                                <span class="flex items-center gap-1.5"><i data-lucide="languages" class="w-4 h-4"></i> 3. Neural NMT</span>
+                                <span class="px-2 py-0.5 rounded bg-purple-500/10 text-[10px]">Translation</span>
+                            </div>
+                            <h4 class="font-bold text-xs text-slate-800 dark:text-slate-200">Cross-Language Mapping</h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                Translates text between target pairs (Hindi ↔ Malayalam, Hindi ↔ English) with context preservation.
+                            </p>
+                        </div>
+
+                        <!-- Step 4 -->
+                        <div class="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2 relative group hover:border-emerald-500/50 transition-colors">
+                            <div class="flex items-center justify-between text-emerald-500 font-bold text-xs">
+                                <span class="flex items-center gap-1.5"><i data-lucide="volume-2" class="w-4 h-4"></i> 4. Neural TTS</span>
+                                <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-[10px]">Audio Stream</span>
+                            </div>
+                            <h4 class="font-bold text-xs text-slate-800 dark:text-slate-200">Voice Audio Synthesis</h4>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                Synthesizes translated text into natural human voice audio played directly to the target listener.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Technology Stack Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    <div class="p-4 rounded-2xl bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div class="flex items-center gap-2 text-sky-500 font-bold text-xs">
+                            <i data-lucide="layout" class="w-4 h-4"></i> Frontend Stack
+                        </div>
+                        <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 list-disc list-inside">
+                            <li>Modern HTML5 & Responsive Tailwind CSS</li>
+                            <li>Web Audio API & Push-to-Talk UX</li>
+                            <li>Bi-directional WebSocket Client</li>
+                        </ul>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div class="flex items-center gap-2 text-indigo-500 font-bold text-xs">
+                            <i data-lucide="server" class="w-4 h-4"></i> Backend & Orchestration
+                        </div>
+                        <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 list-disc list-inside">
+                            <li>FastAPI / Python ASGI Server</li>
+                            <li>Async Room Broadcast Manager</li>
+                            <li>Low-jitter Audio Buffer Queue</li>
+                        </ul>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div class="flex items-center gap-2 text-purple-500 font-bold text-xs">
+                            <i data-lucide="box" class="w-4 h-4"></i> Supported Pairs & Deployment
+                        </div>
+                        <ul class="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 list-disc list-inside">
+                            <li>Hindi ↔ Malayalam, Hindi ↔ English</li>
+                            <li>Modular multilingual expansion</li>
+                            <li>Docker Containerized Deployment</li>
+                        </ul>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ROOM JOIN CONFIGURATION FORM CARD -->
+            <div id="roomConfigForm" class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-6 sm:p-8 space-y-6">
+                <div class="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 pb-4">
+                    <h3 class="font-extrabold text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="settings" class="w-5 h-5 text-sky-500"></i> Join TalkTranslate Session
+                    </h3>
+                    <span class="text-xs font-semibold text-slate-400">Step 2 of 2</span>
+                </div>
+
+                <!-- Backend URL Field -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Backend Server URL</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="server" class="w-4 h-4"></i>
+                        </div>
+                        <input type="text" id="serverUrl" value="http://localhost:8000" class="w-full pl-10 pr-4 py-3.5 bg-slate-100/70 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none text-sm font-mono transition-all">
+                    </div>
+                </div>
+
+                <!-- Room ID & User Role Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-center">
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Room ID</label>
+                            <button onclick="generateRandomRoom()" class="text-xs text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1 font-bold transition-all hover:scale-105">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Generate
+                            </button>
+                        </div>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="key-round" class="w-4 h-4"></i>
+                            </div>
+                            <input type="text" id="roomId" value="123" class="w-full pl-10 pr-10 py-3.5 bg-slate-100/70 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none text-sm font-mono font-bold transition-all">
+                            <button onclick="copyRoomLink()" title="Copy Room ID" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-sky-500 transition-colors">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">You are</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="user" class="w-4 h-4"></i>
+                            </div>
+                            <select id="userRole" class="w-full pl-10 pr-10 py-3.5 bg-slate-100/70 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none text-sm font-semibold appearance-none cursor-pointer transition-all">
+                                <option value="B" selected>Person B</option>
+                                <option value="A">Person A</option>
+                            </select>
+                            <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+                                <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Spoken Language Selection -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">You will speak</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="mic" class="w-4 h-4"></i>
+                        </div>
+                        <select id="userLanguage" class="w-full pl-10 pr-10 py-3.5 bg-slate-100/70 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none text-sm font-semibold appearance-none cursor-pointer transition-all">
+                            <option value="en" selected>🇬🇧 English</option>
+                            <option value="hi">🇮🇳 Hindi (हिंदी)</option>
+                            <option value="ml">🇮🇳 Malayalam (മലയാളം)</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 pt-1">Supported direct pairs: Hindi ↔ Malayalam, Hindi ↔ English.</p>
+                </div>
+
+                <button onclick="joinRoom()" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-600 to-purple-600 hover:from-sky-400 hover:via-indigo-500 hover:to-purple-500 text-white font-extrabold text-sm tracking-wide shadow-xl shadow-sky-500/20 hover:shadow-2xl hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-3 btn-shimmer-effect group">
+                    <span>Join Room & Activate Session</span>
+                    <i data-lucide="radio" class="w-4 h-4 group-hover:animate-pulse"></i>
+                </button>
+            </div>
+
+            <!-- LIVE ROOM WORKSPACE -->
+            <div id="liveRoomWorkspace" class="hidden space-y-6">
+                
+                <div class="glass-card border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-emerald-500 animate-ping"></span>
+                            <h2 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                Active Room: <span id="activeRoomDisplay" class="font-mono text-sky-500">123</span>
+                            </h2>
+                        </div>
+                        <span class="text-slate-300 dark:text-slate-700">|</span>
+                        <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-500"></i>
+                            <span>Latency: <strong id="latencyDisplay" class="font-mono text-slate-700 dark:text-slate-300">22ms</strong></span>
+                        </div>
+                    </div>
+
+                    <button onclick="leaveRoom()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/20 text-xs font-bold transition-all hover:scale-105">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        <span>Disconnect Room</span>
+                    </button>
+                </div>
+
+                <!-- Dual Participant Waveforms Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="glass-card border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 space-y-4 relative overflow-hidden">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-extrabold">
+                                    A
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                        Person A 
+                                        <span id="personABadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold">Partner</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                                        Speaking: <span id="personALang" class="font-semibold text-slate-700 dark:text-slate-300">Hindi</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <span id="personASpeakingTag" class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold hidden">
+                                Speaking...
+                            </span>
+                        </div>
+
+                        <div class="bg-slate-100 dark:bg-slate-900/80 rounded-xl p-3 h-16 flex items-center justify-center gap-1.5" id="personAWaveform">
+                            <div class="w-1.5 rounded-full bg-indigo-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-indigo-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-indigo-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-indigo-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-indigo-500/40 h-3"></div>
+                        </div>
+                    </div>
+
+                    <div class="glass-card border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 space-y-4 relative overflow-hidden">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-600 dark:text-sky-400 font-extrabold">
+                                    B
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                                        Person B
+                                        <span id="personBBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-400 font-bold">You</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                                        Speaking: <span id="personBLang" class="font-semibold text-slate-700 dark:text-slate-300">English</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <span id="personBSpeakingTag" class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold hidden">
+                                Recording Audio...
+                            </span>
+                        </div>
+
+                        <div class="bg-slate-100 dark:bg-slate-900/80 rounded-xl p-3 h-16 flex items-center justify-center gap-1.5" id="personBWaveform">
+                            <div class="w-1.5 rounded-full bg-sky-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-sky-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-sky-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-sky-500/40 h-3"></div>
+                            <div class="w-1.5 rounded-full bg-sky-500/40 h-3"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- HOLD TO SPEAK MICROPHONE PUSH-TO-TALK CONTROLLER -->
+                <div class="glass-card border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 text-center flex flex-col items-center justify-center space-y-5 relative overflow-hidden">
+                    <div class="space-y-1">
+                        <span class="text-xs font-extrabold uppercase tracking-widest text-sky-500">Push to Talk Interface</span>
+                        <h3 id="micStatusHeading" class="text-lg font-extrabold text-slate-900 dark:text-white">
+                            Press and Hold the Microphone to Speak
+                        </h3>
+                        <p id="micSubHeading" class="text-xs text-slate-500 dark:text-slate-400">
+                            Release when finished. Audio is processed through the TalkTranslate ML pipeline in real time.
+                        </p>
+                    </div>
+
+                    <!-- Push-To-Talk Interactive Mic Button -->
+                    <div class="relative py-4 flex items-center justify-center">
+                        <div id="micRipple" class="absolute w-28 h-28 rounded-full bg-sky-500/20 dark:bg-sky-500/30 hidden animate-mic-ring"></div>
+                        <div id="micGlow" class="absolute inset-0 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 blur-xl opacity-0 transition-opacity duration-300"></div>
+
+                        <button id="holdToSpeakBtn" 
+                            class="relative w-24 h-24 rounded-full bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white flex flex-col items-center justify-center shadow-2xl border-4 border-slate-200 dark:border-slate-700 active:scale-95 transition-all duration-200 cursor-pointer select-none group"
+                            title="Press and Hold to Speak">
+                            <i data-lucide="mic" id="holdMicIcon" class="w-8 h-8 text-sky-400 group-hover:scale-110 transition-transform"></i>
+                            <span id="holdBtnLabel" class="text-[10px] font-bold mt-1 text-slate-300 uppercase tracking-wider">HOLD</span>
+                        </button>
+                    </div>
+
+                    <div id="micHoldIndicator" class="opacity-0 transition-opacity duration-300 flex items-center gap-2 text-xs font-bold text-sky-500">
+                        <span class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
+                        <span>Streaming Voice Buffers... Release to Send</span>
+                    </div>
+                </div>
+
+                <!-- Live Voice Transcript Feed -->
+                <div class="glass-card border border-slate-200 dark:border-slate-800/80 rounded-2xl p-5 space-y-4 flex flex-col h-[380px]">
+                    <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="message-square-text" class="w-4 h-4 text-sky-500"></i>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-white">Live Translated Transcript Stream</h3>
+                        </div>
+                        <button onclick="clearTranscript()" class="text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                            Clear Feed
+                        </button>
+                    </div>
+
+                    <div id="transcriptFeed" class="flex-1 overflow-y-auto space-y-4 pr-2">
+                        <!-- Dynamic speech bubbles -->
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- QUICK CONNECT SINGLE CARD MODAL -->
+    <div id="quickConnectModal" class="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md hidden items-center justify-center p-4 transition-all duration-300">
+        <div class="glass-card border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-6 relative shadow-2xl animate-fade-in-up">
+            
+            <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center font-bold">
+                        <i data-lucide="zap" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-lg text-slate-900 dark:text-white">Quick Start Connection</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Directly join live translation workspace</p>
+                    </div>
+                </div>
+                <button onclick="closeQuickConnectModal()" class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Inputs -->
+            <div class="space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Backend Server URL</label>
+                    <input type="text" id="quickServerUrl" value="http://localhost:8000" class="w-full px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-xs font-mono">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Room ID</label>
+                            <button onclick="generateRandomRoomQuick()" class="text-[10px] text-sky-500 font-bold hover:underline">Generate</button>
+                        </div>
+                        <input type="text" id="quickRoomId" value="123" class="w-full px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-xs font-mono font-bold">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">You are</label>
+                        <select id="quickUserRole" class="w-full px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-xs font-semibold cursor-pointer">
+                            <option value="B" selected>Person B</option>
+                            <option value="A">Person A</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">You will speak</label>
+                    <select id="quickUserLanguage" class="w-full px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-sky-500 outline-none text-xs font-semibold cursor-pointer">
+                        <option value="en" selected>🇬🇧 English</option>
+                        <option value="hi">🇮🇳 Hindi (हिंदी)</option>
+                        <option value="ml">🇮🇳 Malayalam (മലയാളം)</option>
+                    </select>
+                </div>
+            </div>
+
+            <button onclick="submitQuickConnect()" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-extrabold text-xs tracking-wide shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 btn-shimmer-effect">
+                <span>Connect Now</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- SYSTEM & WEBSOCKET LOGS DRAWER -->
+    <div id="logsDrawer" class="fixed inset-y-0 right-0 w-full sm:w-96 glass-card border-l border-slate-200 dark:border-slate-800 shadow-2xl z-50 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i data-lucide="terminal" class="w-4 h-4 text-sky-500"></i>
+                <h3 class="font-bold text-sm text-slate-900 dark:text-white">System & WebSocket Logs</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="clearLogs()" class="p-1.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+                <button onclick="toggleLogsDrawer()" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 p-3 bg-slate-100/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold">
+            <div>
+                <span class="text-slate-400">Packets Streamed:</span>
+                <span id="packetsSent" class="font-mono ml-1 text-sky-500">0</span>
+            </div>
+            <div>
+                <span class="text-slate-400">Codec:</span>
+                <span class="font-mono ml-1 text-emerald-500">OPUS 48kHz</span>
+            </div>
+        </div>
+
+        <div id="logsConsole" class="flex-1 p-4 overflow-y-auto font-mono text-xs space-y-2 text-slate-600 dark:text-slate-300">
+            <div class="text-slate-400">[System] TalkTranslate app initialized with Push-to-Talk controller.</div>
+        </div>
+    </div>
+
+    <script src="js/logger.js"></script>
+    <script src="js/websocket-client.js"></script>
+    <script src="js/speech-recognition.js"></script>
+    <script src="js/speech-synthesis.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
