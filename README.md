@@ -1,4 +1,4 @@
-# TalkTranslate — Local Hugging Face Translation
+# TalkTranslate — 
 
 Real-time two-person speech translation over WebSockets.
 
