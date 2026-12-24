@@ -1,0 +1,50 @@
+services:
+  # --- Backend: FastAPI WebSocket + translation API ---------------------
+  - type: web
+    name: talktranslate-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ALLOWED_ORIGINS
+        value: "*"   # tighten to your frontend's exact URL after first deploy
+      - key: MAX_TEXT_LENGTH
+        value: "1000"
+      - key: TRANSLATION_PROVIDERS
+        value: "google,mymemory"
+      - key: TRANSLATE_GOOGLE_RPS
+        value: "3"
+      - key: TRANSLATE_MYMEMORY_RPS
+        value: "5"
+      - key: TRANSLATE_MAX_RETRIES
+        value: "2"
+      - key: TRANSLATE_RETRY_BACKOFF_BASE
+        value: "1.5"
+      # Optional but recommended: set EITHER of these in the Render
+      # dashboard (not committed here) to auto-upgrade to real, high-quality
+      # machine translation instead of the free scraping/lookup providers.
+      # - key: GOOGLE_TRANSLATE_API_KEY
+      #   value: "<your-key>"
+      # - key: MICROSOFT_TRANSLATOR_KEY
+      #   value: "<your-key>"
+      # - key: MICROSOFT_TRANSLATOR_REGION
+      #   value: "global"
+
+  # --- Frontend: static HTML/CSS/JS client -------------------------------
+  - type: web
+    name: talktranslate-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: ""
+    staticPublishPath: .
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
